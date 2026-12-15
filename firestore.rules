@@ -1,0 +1,1072 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'otunubiabraham@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isApprovedTutor() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/tutors/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/tutors/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'phone', 'country', 'state',
+          'institution', 'educationLevel', 'department', 'academicInterests',
+          'role', 'status', 'photoUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'phone', 'country', 'state',
+          'institution', 'educationLevel', 'department', 'academicInterests',
+          'role', 'status', 'photoUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isBoundedString(data.fullName, 2, 120) &&
+        isBoundedString(data.email, 3, 160) &&
+        isBoundedString(data.phone, 0, 40) &&
+        isBoundedString(data.country, 0, 80) &&
+        isBoundedString(data.state, 0, 80) &&
+        isBoundedString(data.institution, 0, 160) &&
+        isBoundedString(data.educationLevel, 0, 80) &&
+        isBoundedString(data.department, 0, 120) &&
+        isBoundedStringList(data.academicInterests, 12) &&
+        data.role in ['student', 'tutor', 'mentor', 'admin'] &&
+        data.status in ['active', 'suspended'] &&
+        isBoundedString(data.photoUrl, 0, 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        data.uid == uid &&
+        isBoundedString(data.email, 5, 160) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTutorProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'photoUrl', 'bio', 'qualifications',
+          'institution', 'subjects', 'educationLevels', 'experience',
+          'availabilitySummary', 'sessionFormat', 'isPaid', 'rating',
+          'reviewCount', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'fullName', 'photoUrl', 'bio', 'qualifications',
+          'institution', 'subjects', 'educationLevels', 'experience',
+          'availabilitySummary', 'sessionFormat', 'isPaid', 'rating',
+          'reviewCount', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.fullName, 2, 120) &&
+        isBoundedString(data.photoUrl, 0, 500) &&
+        isBoundedString(data.bio, 10, 1500) &&
+        isBoundedString(data.qualifications, 2, 300) &&
+        isBoundedString(data.institution, 2, 160) &&
+        isBoundedStringList(data.subjects, 15) &&
+        isBoundedStringList(data.educationLevels, 6) &&
+        isBoundedString(data.experience, 0, 500) &&
+        isBoundedString(data.availabilitySummary, 0, 300) &&
+        isBoundedString(data.sessionFormat, 0, 100) &&
+        data.isPaid is bool &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.reviewCount is int && data.reviewCount >= 0 &&
+        data.status in ['approved', 'suspended'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTutorAvailability(data) {
+      return data.keys().hasAll([
+          'tutorId', 'dayOfWeek', 'startTime', 'endTime',
+          'sessionFormat', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tutorId', 'dayOfWeek', 'startTime', 'endTime',
+          'sessionFormat', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.tutorId) &&
+        isBoundedString(data.dayOfWeek, 3, 30) &&
+        isBoundedString(data.startTime, 3, 20) &&
+        isBoundedString(data.endTime, 3, 20) &&
+        isBoundedString(data.sessionFormat, 2, 60) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTutorApplication(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'email', 'phone', 'educationBackground',
+          'institution', 'expertise', 'subjectsTaught', 'experience',
+          'bio', 'documentNote', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'fullName', 'email', 'phone', 'educationBackground',
+          'institution', 'expertise', 'subjectsTaught', 'experience',
+          'bio', 'documentNote', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.fullName, 2, 120) &&
+        isBoundedString(data.email, 5, 160) &&
+        isBoundedString(data.phone, 0, 40) &&
+        isBoundedString(data.educationBackground, 2, 300) &&
+        isBoundedString(data.institution, 2, 160) &&
+        isBoundedString(data.expertise, 0, 300) &&
+        isBoundedStringList(data.subjectsTaught, 15) &&
+        isBoundedString(data.experience, 0, 1000) &&
+        isBoundedString(data.bio, 10, 1500) &&
+        isBoundedString(data.documentNote, 0, 500) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isBoundedString(data.adminNotes, 0, 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMentorProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'photoUrl', 'professionalBackground',
+          'expertise', 'bio', 'availability', 'mentorshipInterests',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'fullName', 'photoUrl', 'professionalBackground',
+          'expertise', 'bio', 'availability', 'mentorshipInterests',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.fullName, 2, 120) &&
+        isBoundedString(data.photoUrl, 0, 500) &&
+        isBoundedString(data.professionalBackground, 2, 300) &&
+        isBoundedStringList(data.expertise, 12) &&
+        isBoundedString(data.bio, 10, 1500) &&
+        isBoundedString(data.availability, 0, 200) &&
+        isBoundedStringList(data.mentorshipInterests, 12) &&
+        data.status in ['approved', 'suspended'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMentorApplication(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'email', 'phone', 'professionalBackground',
+          'expertise', 'mentorshipInterests', 'bio', 'status', 'adminNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'fullName', 'email', 'phone', 'professionalBackground',
+          'expertise', 'mentorshipInterests', 'bio', 'status', 'adminNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.fullName, 2, 120) &&
+        isBoundedString(data.email, 5, 160) &&
+        isBoundedString(data.phone, 0, 40) &&
+        isBoundedString(data.professionalBackground, 2, 300) &&
+        isBoundedStringList(data.expertise, 12) &&
+        isBoundedStringList(data.mentorshipInterests, 12) &&
+        isBoundedString(data.bio, 10, 1500) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isBoundedString(data.adminNotes, 0, 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHelpRequest(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentName', 'subject', 'topic', 'educationLevel',
+          'institution', 'description', 'preferredMethod', 'urgency',
+          'preferredDate', 'supportingMaterialNote', 'status',
+          'assignedTutorId', 'assignedTutorName', 'adminNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'subject', 'topic', 'educationLevel',
+          'institution', 'description', 'preferredMethod', 'urgency',
+          'preferredDate', 'supportingMaterialNote', 'status',
+          'assignedTutorId', 'assignedTutorName', 'adminNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        isBoundedString(data.studentName, 2, 120) &&
+        isBoundedString(data.subject, 2, 120) &&
+        isBoundedString(data.topic, 2, 200) &&
+        isBoundedString(data.educationLevel, 2, 80) &&
+        isBoundedString(data.institution, 0, 160) &&
+        isBoundedString(data.description, 10, 2000) &&
+        isBoundedString(data.preferredMethod, 2, 80) &&
+        data.urgency in ['Low', 'Medium', 'High', 'Urgent'] &&
+        isBoundedString(data.preferredDate, 0, 40) &&
+        isBoundedString(data.supportingMaterialNote, 0, 500) &&
+        data.status in ['Submitted', 'Under Review', 'Tutor Assigned', 'Awaiting Confirmation', 'In Progress', 'Completed', 'Cancelled'] &&
+        isBoundedString(data.assignedTutorId, 0, 128) &&
+        isBoundedString(data.assignedTutorName, 0, 120) &&
+        isBoundedString(data.adminNotes, 0, 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTutoringBooking(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentName', 'tutorId', 'tutorName', 'subject',
+          'sessionDate', 'sessionTime', 'sessionFormat', 'sessionType',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'tutorId', 'tutorName', 'subject',
+          'sessionDate', 'sessionTime', 'sessionFormat', 'sessionType',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        isBoundedString(data.studentName, 2, 120) &&
+        isValidId(data.tutorId) &&
+        isBoundedString(data.tutorName, 2, 120) &&
+        isBoundedString(data.subject, 2, 120) &&
+        isBoundedString(data.sessionDate, 4, 30) &&
+        isBoundedString(data.sessionTime, 2, 30) &&
+        isBoundedString(data.sessionFormat, 2, 60) &&
+        data.sessionType in ['free', 'paid'] &&
+        isBoundedString(data.notes, 0, 800) &&
+        data.status in ['Pending', 'Confirmed', 'Completed', 'Cancelled', 'Declined'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMentorshipRequest(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentName', 'mentorId', 'mentorName',
+          'goals', 'educationLevel', 'status', 'mentorResponse',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'mentorId', 'mentorName',
+          'goals', 'educationLevel', 'status', 'mentorResponse',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        isBoundedString(data.studentName, 2, 120) &&
+        isValidId(data.mentorId) &&
+        isBoundedString(data.mentorName, 2, 120) &&
+        isBoundedString(data.goals, 10, 1500) &&
+        isBoundedString(data.educationLevel, 2, 80) &&
+        data.status in ['Pending', 'Accepted', 'Completed', 'Declined'] &&
+        isBoundedString(data.mentorResponse, 0, 800) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLearningResource(data) {
+      return data.keys().hasAll([
+          'title', 'subject', 'course', 'educationLevel', 'institution',
+          'topic', 'resourceType', 'summary', 'contentPreview', 'externalUrl',
+          'downloadPermitted', 'uploadedById', 'uploadedByName', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'subject', 'course', 'educationLevel', 'institution',
+          'topic', 'resourceType', 'summary', 'contentPreview', 'externalUrl',
+          'downloadPermitted', 'uploadedById', 'uploadedByName', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isBoundedString(data.title, 2, 200) &&
+        isBoundedString(data.subject, 2, 100) &&
+        isBoundedString(data.course, 0, 120) &&
+        isBoundedString(data.educationLevel, 2, 80) &&
+        isBoundedString(data.institution, 0, 160) &&
+        isBoundedString(data.topic, 0, 140) &&
+        data.resourceType in ['PDF Notes', 'Lecture Material', 'Study Guide', 'Past Questions', 'Revision Material', 'Educational Video', 'External Link'] &&
+        isBoundedString(data.summary, 5, 800) &&
+        isBoundedString(data.contentPreview, 0, 5000) &&
+        isBoundedString(data.externalUrl, 0, 500) &&
+        data.downloadPermitted is bool &&
+        isValidId(data.uploadedById) &&
+        isBoundedString(data.uploadedByName, 2, 120) &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResourceBookmark(data) {
+      return data.keys().hasAll([
+          'userId', 'resourceId', 'resourceTitle',
+          'isFavorite', 'lastAccessedAt', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'resourceId', 'resourceTitle',
+          'isFavorite', 'lastAccessedAt', 'createdAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isValidId(data.resourceId) &&
+        isBoundedString(data.resourceTitle, 1, 200) &&
+        data.isFavorite is bool &&
+        data.lastAccessedAt is timestamp &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidExamination(data) {
+      return data.keys().hasAll([
+          'title', 'subject', 'topic', 'educationLevel', 'difficulty',
+          'durationMinutes', 'passingScore', 'questionCount',
+          'isPublished', 'createdById', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'subject', 'topic', 'educationLevel', 'difficulty',
+          'durationMinutes', 'passingScore', 'questionCount',
+          'isPublished', 'createdById', 'createdAt', 'updatedAt'
+        ]) &&
+        isBoundedString(data.title, 2, 200) &&
+        isBoundedString(data.subject, 2, 100) &&
+        isBoundedString(data.topic, 0, 140) &&
+        isBoundedString(data.educationLevel, 2, 80) &&
+        data.difficulty in ['Foundation', 'Intermediate', 'Advanced'] &&
+        data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 180 &&
+        data.passingScore is int && data.passingScore >= 0 && data.passingScore <= 100 &&
+        data.questionCount is int && data.questionCount >= 0 && data.questionCount <= 200 &&
+        data.isPublished is bool &&
+        isValidId(data.createdById) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExamQuestion(data) {
+      return data.keys().hasAll([
+          'questionText', 'options', 'correctIndex',
+          'explanation', 'difficulty', 'orderIndex', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'questionText', 'options', 'correctIndex',
+          'explanation', 'difficulty', 'orderIndex', 'createdAt'
+        ]) &&
+        isBoundedString(data.questionText, 3, 1500) &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 5 && data.options[0] is string &&
+        data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex < data.options.size() &&
+        isBoundedString(data.explanation, 2, 1200) &&
+        data.difficulty in ['Foundation', 'Intermediate', 'Advanced'] &&
+        data.orderIndex is int && data.orderIndex >= 0 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidExaminationAttempt(data) {
+      return data.keys().hasAll([
+          'userId', 'userName', 'examId', 'examTitle', 'subject',
+          'totalQuestions', 'correctCount', 'incorrectCount',
+          'unansweredCount', 'scorePercent', 'passed',
+          'timeSpentSeconds', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'userName', 'examId', 'examTitle', 'subject',
+          'totalQuestions', 'correctCount', 'incorrectCount',
+          'unansweredCount', 'scorePercent', 'passed',
+          'timeSpentSeconds', 'createdAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.userName, 2, 120) &&
+        isValidId(data.examId) &&
+        isBoundedString(data.examTitle, 2, 200) &&
+        isBoundedString(data.subject, 2, 100) &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+        data.correctCount is int && data.correctCount >= 0 &&
+        data.incorrectCount is int && data.incorrectCount >= 0 &&
+        data.unansweredCount is int && data.unansweredCount >= 0 &&
+        data.scorePercent is number && data.scorePercent >= 0 && data.scorePercent <= 100 &&
+        data.passed is bool &&
+        data.timeSpentSeconds is int && data.timeSpentSeconds >= 0 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCommunityPost(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'authorRole', 'subject', 'category',
+          'title', 'body', 'replyCount', 'reportCount', 'isHidden',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorId', 'authorName', 'authorRole', 'subject', 'category',
+          'title', 'body', 'replyCount', 'reportCount', 'isHidden',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.authorId) &&
+        isBoundedString(data.authorName, 2, 120) &&
+        isBoundedString(data.authorRole, 2, 40) &&
+        isBoundedString(data.subject, 2, 100) &&
+        data.category in ['Discussion', 'Q&A', 'Study Group', 'Announcement'] &&
+        isBoundedString(data.title, 3, 200) &&
+        isBoundedString(data.body, 5, 3000) &&
+        data.replyCount is int && data.replyCount >= 0 &&
+        data.reportCount is int && data.reportCount >= 0 &&
+        data.isHidden is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityComment(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'body', 'isHidden', 'createdAt']) &&
+        data.keys().hasOnly(['authorId', 'authorName', 'body', 'isHidden', 'createdAt']) &&
+        isValidId(data.authorId) &&
+        isBoundedString(data.authorName, 2, 120) &&
+        isBoundedString(data.body, 1, 1500) &&
+        data.isHidden is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCommunityReport(data) {
+      return data.keys().hasAll(['postId', 'reporterId', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['postId', 'reporterId', 'reason', 'status', 'createdAt']) &&
+        isValidId(data.postId) &&
+        isValidId(data.reporterId) &&
+        isBoundedString(data.reason, 3, 500) &&
+        data.status in ['open', 'resolved'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.keys().hasAll([
+          'senderId', 'senderName', 'recipientId', 'recipientName',
+          'contextType', 'contextId', 'body', 'isRead', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'senderId', 'senderName', 'recipientId', 'recipientName',
+          'contextType', 'contextId', 'body', 'isRead', 'createdAt'
+        ]) &&
+        isValidId(data.senderId) &&
+        isBoundedString(data.senderName, 2, 120) &&
+        isValidId(data.recipientId) &&
+        isBoundedString(data.recipientName, 2, 120) &&
+        isBoundedString(data.contextType, 0, 60) &&
+        isBoundedString(data.contextId, 0, 128) &&
+        isBoundedString(data.body, 1, 2000) &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'message', 'category', 'linkPath', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'title', 'message', 'category', 'linkPath', 'isRead', 'createdAt']) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.title, 2, 160) &&
+        isBoundedString(data.message, 2, 500) &&
+        isBoundedString(data.category, 2, 60) &&
+        isBoundedString(data.linkPath, 0, 120) &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll([
+          'founderName', 'founderTitle', 'founderIdentity', 'founderInstitution',
+          'founderDiscipline', 'founderBio', 'founderQuote', 'founderPhotoUrl',
+          'founderLinkedIn', 'founderEmail', 'heroHeadline', 'heroSubtext',
+          'missionStatement', 'visionStatement', 'contactEmail',
+          'announcementBanner', 'paymentGatewayConfigured',
+          'testimonials', 'faqs', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'founderName', 'founderTitle', 'founderIdentity', 'founderInstitution',
+          'founderDiscipline', 'founderBio', 'founderQuote', 'founderPhotoUrl',
+          'founderLinkedIn', 'founderEmail', 'heroHeadline', 'heroSubtext',
+          'missionStatement', 'visionStatement', 'contactEmail',
+          'announcementBanner', 'paymentGatewayConfigured',
+          'testimonials', 'faqs', 'updatedBy', 'updatedAt'
+        ]) &&
+        isBoundedString(data.founderName, 2, 120) &&
+        isBoundedString(data.founderTitle, 2, 160) &&
+        isBoundedString(data.founderIdentity, 2, 240) &&
+        isBoundedString(data.founderInstitution, 2, 200) &&
+        isBoundedString(data.founderDiscipline, 2, 160) &&
+        isBoundedString(data.founderBio, 10, 4000) &&
+        isBoundedString(data.founderQuote, 5, 300) &&
+        isBoundedString(data.founderPhotoUrl, 0, 500) &&
+        isBoundedString(data.founderLinkedIn, 0, 300) &&
+        isBoundedString(data.founderEmail, 5, 160) &&
+        isBoundedString(data.heroHeadline, 5, 200) &&
+        isBoundedString(data.heroSubtext, 5, 600) &&
+        isBoundedString(data.missionStatement, 5, 1000) &&
+        isBoundedString(data.visionStatement, 5, 1000) &&
+        isBoundedString(data.contactEmail, 5, 160) &&
+        isBoundedString(data.announcementBanner, 0, 400) &&
+        data.paymentGatewayConfigured is bool &&
+        data.testimonials is list && data.testimonials.size() <= 12 && (data.testimonials.size() == 0 || data.testimonials[0] is map) &&
+        data.faqs is list && data.faqs.size() <= 20 && (data.faqs.size() == 0 || data.faqs[0] is map) &&
+        isBoundedString(data.updatedBy, 1, 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'subject', 'message', 'status', 'createdAt']) &&
+        isBoundedString(data.name, 2, 120) &&
+        isBoundedString(data.email, 5, 160) &&
+        isBoundedString(data.subject, 2, 200) &&
+        isBoundedString(data.message, 10, 3000) &&
+        data.status in ['new', 'reviewed'] &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().status == 'active' &&
+        (
+          incoming().role == 'student' ||
+          (incoming().role == 'admin' && request.auth.token.email == 'otunubiabraham@gmail.com')
+        );
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().uid == existing().uid &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'country', 'state', 'institution',
+              'educationLevel', 'department', 'academicInterests', 'photoUrl', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming(), uid) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /tutors/{tutorId} {
+      allow get: if isValidId(tutorId) && (existing().status == 'approved' || isOwner(tutorId) || isAdmin());
+      allow list: if existing().status == 'approved' || isAdmin();
+      allow create: if isValidId(tutorId) && isAdmin() && isValidTutorProfile(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(tutorId) &&
+        isVerifiedUser() &&
+        isValidTutorProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().userId == existing().userId &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid == existing().userId &&
+            existing().status == 'approved' &&
+            incoming().status == existing().status &&
+            incoming().rating == existing().rating &&
+            incoming().reviewCount == existing().reviewCount &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'bio', 'availabilitySummary', 'sessionFormat', 'experience', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(tutorId) && isAdmin();
+    }
+
+    match /tutorAvailability/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if true;
+      allow create: if isValidId(slotId) &&
+        isApprovedTutor() &&
+        isValidTutorAvailability(incoming()) &&
+        incoming().tutorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(slotId) &&
+        isValidTutorAvailability(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().tutorId == existing().tutorId &&
+        (
+          isAdmin() ||
+          (
+            isApprovedTutor() &&
+            existing().tutorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'dayOfWeek', 'startTime', 'endTime', 'sessionFormat', 'isActive', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(slotId) && (isAdmin() || (isVerifiedUser() && existing().tutorId == request.auth.uid));
+    }
+
+    match /tutorApplications/{appId} {
+      allow get: if isValidId(appId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid);
+      allow create: if isValidId(appId) &&
+        isVerifiedUser() &&
+        isValidTutorApplication(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(appId) &&
+        isAdmin() &&
+        isValidTutorApplication(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().userId == existing().userId;
+      allow delete: if isValidId(appId) && isAdmin();
+    }
+
+    match /mentors/{mentorId} {
+      allow get: if isValidId(mentorId) && (existing().status == 'approved' || isOwner(mentorId) || isAdmin());
+      allow list: if existing().status == 'approved' || isAdmin();
+      allow create: if isValidId(mentorId) && isAdmin() && isValidMentorProfile(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(mentorId) &&
+        isVerifiedUser() &&
+        isValidMentorProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().userId == existing().userId &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid == existing().userId &&
+            existing().status == 'approved' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['bio', 'availability', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(mentorId) && isAdmin();
+    }
+
+    match /mentorApplications/{appId} {
+      allow get: if isValidId(appId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid);
+      allow create: if isValidId(appId) &&
+        isVerifiedUser() &&
+        isValidMentorApplication(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(appId) &&
+        isAdmin() &&
+        isValidMentorApplication(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().userId == existing().userId;
+      allow delete: if isValidId(appId) && isAdmin();
+    }
+
+    match /helpRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (existing().studentId == request.auth.uid || existing().assignedTutorId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (existing().studentId == request.auth.uid || existing().assignedTutorId == request.auth.uid)
+      );
+      allow create: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidHelpRequest(incoming()) &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'Submitted' &&
+        incoming().assignedTutorId == '' &&
+        incoming().assignedTutorName == '' &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidHelpRequest(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().studentId == existing().studentId &&
+        (
+          isAdmin() ||
+          (
+            !(existing().status in ['Completed', 'Cancelled']) &&
+            (
+              (
+                existing().studentId == request.auth.uid &&
+                incoming().status in ['Cancelled', 'In Progress'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                existing().assignedTutorId == request.auth.uid &&
+                incoming().status in ['In Progress', 'Completed'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /tutoringBookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (existing().studentId == request.auth.uid || existing().tutorId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (existing().studentId == request.auth.uid || existing().tutorId == request.auth.uid)
+      );
+      allow create: if isValidId(bookingId) &&
+        isVerifiedUser() &&
+        isValidTutoringBooking(incoming()) &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/tutors/$(incoming().tutorId));
+      allow update: if isValidId(bookingId) &&
+        isVerifiedUser() &&
+        isValidTutoringBooking(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().studentId == existing().studentId &&
+        incoming().tutorId == existing().tutorId &&
+        (
+          isAdmin() ||
+          (
+            !(existing().status in ['Completed', 'Cancelled', 'Declined']) &&
+            (
+              (
+                existing().studentId == request.auth.uid &&
+                incoming().status in ['Pending', 'Cancelled'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['sessionDate', 'sessionTime', 'notes', 'status', 'updatedAt'])
+              ) ||
+              (
+                existing().tutorId == request.auth.uid &&
+                incoming().status in ['Confirmed', 'Declined', 'Completed'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    match /mentorshipRequests/{reqId} {
+      allow get: if isValidId(reqId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (existing().studentId == request.auth.uid || existing().mentorId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (existing().studentId == request.auth.uid || existing().mentorId == request.auth.uid)
+      );
+      allow create: if isValidId(reqId) &&
+        isVerifiedUser() &&
+        isValidMentorshipRequest(incoming()) &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().mentorResponse == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/mentors/$(incoming().mentorId));
+      allow update: if isValidId(reqId) &&
+        isVerifiedUser() &&
+        isValidMentorshipRequest(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().studentId == existing().studentId &&
+        incoming().mentorId == existing().mentorId &&
+        (
+          isAdmin() ||
+          (
+            !(existing().status in ['Completed', 'Declined']) &&
+            existing().mentorId == request.auth.uid &&
+            incoming().status in ['Accepted', 'Completed', 'Declined'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'mentorResponse', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    match /learningResources/{resourceId} {
+      allow get: if isValidId(resourceId) && (existing().isPublished == true || isAdmin() || (isVerifiedUser() && existing().uploadedById == request.auth.uid));
+      allow list: if existing().isPublished == true || isAdmin() || (isVerifiedUser() && existing().uploadedById == request.auth.uid);
+      allow create: if isValidId(resourceId) &&
+        (isAdmin() || isApprovedTutor()) &&
+        isValidLearningResource(incoming()) &&
+        incoming().uploadedById == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(resourceId) &&
+        (isAdmin() || (isApprovedTutor() && existing().uploadedById == request.auth.uid)) &&
+        isValidLearningResource(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().uploadedById == existing().uploadedById;
+      allow delete: if isValidId(resourceId) && (isAdmin() || (isApprovedTutor() && existing().uploadedById == request.auth.uid));
+    }
+
+    match /resourceBookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid);
+      allow create: if isValidId(bookmarkId) &&
+        isVerifiedUser() &&
+        isValidResourceBookmark(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().lastAccessedAt == request.time;
+      allow update: if isValidId(bookmarkId) &&
+        isVerifiedUser() &&
+        existing().userId == request.auth.uid &&
+        isValidResourceBookmark(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().resourceId == existing().resourceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().lastAccessedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isFavorite', 'lastAccessedAt']);
+      allow delete: if isValidId(bookmarkId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+    }
+
+    match /examinations/{examId} {
+      allow get: if isValidId(examId) && (existing().isPublished == true || isAdmin() || isApprovedTutor());
+      allow list: if existing().isPublished == true || isAdmin() || isApprovedTutor();
+      allow create: if isValidId(examId) &&
+        (isAdmin() || isApprovedTutor()) &&
+        isValidExamination(incoming()) &&
+        incoming().createdById == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(examId) &&
+        (isAdmin() || (isApprovedTutor() && existing().createdById == request.auth.uid)) &&
+        isValidExamination(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().createdById == existing().createdById;
+      allow delete: if isValidId(examId) && isAdmin();
+
+      match /questions/{questionId} {
+        allow get: if isValidId(examId) && isValidId(questionId) && (
+          get(/databases/$(database)/documents/examinations/$(examId)).data.isPublished == true ||
+          isAdmin() ||
+          isApprovedTutor()
+        );
+        allow list: if isValidId(examId) && (
+          get(/databases/$(database)/documents/examinations/$(examId)).data.isPublished == true ||
+          isAdmin() ||
+          isApprovedTutor()
+        );
+        allow create: if isValidId(examId) && isValidId(questionId) &&
+          (isAdmin() || isApprovedTutor()) &&
+          exists(/databases/$(database)/documents/examinations/$(examId)) &&
+          isValidExamQuestion(incoming()) &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(examId) && isValidId(questionId) &&
+          (isAdmin() || isApprovedTutor()) &&
+          exists(/databases/$(database)/documents/examinations/$(examId)) &&
+          isValidExamQuestion(incoming()) &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(examId) && isValidId(questionId) && (isAdmin() || isApprovedTutor());
+      }
+    }
+
+    match /examinationAttempts/{attemptId} {
+      allow get: if isValidId(attemptId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid);
+      allow create: if isValidId(attemptId) &&
+        isVerifiedUser() &&
+        isValidExaminationAttempt(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(attemptId) && isAdmin();
+    }
+
+    match /communityPosts/{postId} {
+      allow get: if isValidId(postId) && (existing().isHidden == false || isAdmin() || (isVerifiedUser() && existing().authorId == request.auth.uid));
+      allow list: if existing().isHidden == false || isAdmin();
+      allow create: if isValidId(postId) &&
+        isVerifiedUser() &&
+        isValidCommunityPost(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().replyCount == 0 &&
+        incoming().reportCount == 0 &&
+        incoming().isHidden == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(postId) &&
+        isVerifiedUser() &&
+        isValidCommunityPost(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().authorId == existing().authorId &&
+        (
+          isAdmin() ||
+          (
+            existing().authorId == request.auth.uid &&
+            incoming().isHidden == existing().isHidden &&
+            incoming().reportCount == existing().reportCount &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'subject', 'updatedAt'])
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'updatedAt']) &&
+            incoming().replyCount == existing().replyCount + 1
+          )
+        );
+      allow delete: if isValidId(postId) && (isAdmin() || (isVerifiedUser() && existing().authorId == request.auth.uid));
+
+      match /comments/{commentId} {
+        allow get: if isValidId(postId) && isValidId(commentId) && (
+          (exists(/databases/$(database)/documents/communityPosts/$(postId)) && existing().isHidden == false) ||
+          isAdmin()
+        );
+        allow list: if isValidId(postId) && exists(/databases/$(database)/documents/communityPosts/$(postId)) && (
+          existing().isHidden == false || isAdmin()
+        );
+        allow create: if isValidId(postId) && isValidId(commentId) &&
+          isVerifiedUser() &&
+          exists(/databases/$(database)/documents/communityPosts/$(postId)) &&
+          isValidCommunityComment(incoming()) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().isHidden == false &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(postId) && isValidId(commentId) && isAdmin() && isValidCommunityComment(incoming()) && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(postId) && isValidId(commentId) && (isAdmin() || (isVerifiedUser() && existing().authorId == request.auth.uid));
+      }
+    }
+
+    match /communityReports/{reportId} {
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(reportId) &&
+        isVerifiedUser() &&
+        isValidCommunityReport(incoming()) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/communityPosts/$(incoming().postId));
+      allow update: if isValidId(reportId) && isAdmin() && isValidCommunityReport(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid)
+      );
+      allow create: if isValidId(messageId) &&
+        isVerifiedUser() &&
+        isValidDirectMessage(incoming()) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(messageId) &&
+        isVerifiedUser() &&
+        isValidDirectMessage(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().senderId == existing().senderId &&
+        incoming().recipientId == existing().recipientId &&
+        existing().recipientId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid);
+      allow create: if isValidId(notifId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || incoming().userId == request.auth.uid);
+      allow update: if isValidId(notifId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().userId == existing().userId &&
+        (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+          )
+        );
+      allow delete: if isValidId(notifId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+    }
+
+    match /platformSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isValidId(settingId) && isAdmin() && isValidPlatformSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidPlatformSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /contactMessages/{msgId} {
+      allow get: if isValidId(msgId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(msgId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(msgId) && isAdmin() && isValidContactMessage(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(msgId) && isAdmin();
+    }
+  }
+}

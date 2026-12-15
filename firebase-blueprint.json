@@ -1,0 +1,510 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and academic identity for FFB members.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "country": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "educationLevel": { "type": "string", "maxLength": 80 },
+        "department": { "type": "string", "maxLength": 120 },
+        "academicInterests": { "type": "array" },
+        "role": { "type": "string", "enum": ["student", "tutor", "mentor", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "TutorProfile": {
+      "title": "TutorProfile",
+      "description": "Approved public tutor directory profile (no private PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 1500 },
+        "qualifications": { "type": "string", "maxLength": 300 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "subjects": { "type": "array" },
+        "educationLevels": { "type": "array" },
+        "experience": { "type": "string", "maxLength": 500 },
+        "availabilitySummary": { "type": "string", "maxLength": 300 },
+        "sessionFormat": { "type": "string", "maxLength": 100 },
+        "isPaid": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["approved", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "bio", "qualifications", "institution", "subjects", "status", "createdAt", "updatedAt"]
+    },
+    "TutorAvailability": {
+      "title": "TutorAvailability",
+      "description": "Scheduled availability slots published by approved tutors.",
+      "type": "object",
+      "properties": {
+        "tutorId": { "type": "string", "maxLength": 128 },
+        "dayOfWeek": { "type": "string", "maxLength": 30 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "endTime": { "type": "string", "maxLength": 20 },
+        "sessionFormat": { "type": "string", "maxLength": 60 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tutorId", "dayOfWeek", "startTime", "endTime", "isActive", "createdAt", "updatedAt"]
+    },
+    "TutorApplication": {
+      "title": "TutorApplication",
+      "description": "Application submitted by prospective tutors awaiting admin review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "educationBackground": { "type": "string", "maxLength": 300 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "expertise": { "type": "string", "maxLength": 300 },
+        "subjectsTaught": { "type": "array" },
+        "experience": { "type": "string", "maxLength": 1000 },
+        "bio": { "type": "string", "maxLength": 1500 },
+        "documentNote": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "email", "educationBackground", "institution", "subjectsTaught", "bio", "status", "createdAt", "updatedAt"]
+    },
+    "MentorProfile": {
+      "title": "MentorProfile",
+      "description": "Approved public mentor directory profile (no private PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "professionalBackground": { "type": "string", "maxLength": 300 },
+        "expertise": { "type": "array" },
+        "bio": { "type": "string", "maxLength": 1500 },
+        "availability": { "type": "string", "maxLength": 200 },
+        "mentorshipInterests": { "type": "array" },
+        "status": { "type": "string", "enum": ["approved", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "professionalBackground", "expertise", "bio", "status", "createdAt", "updatedAt"]
+    },
+    "MentorApplication": {
+      "title": "MentorApplication",
+      "description": "Application submitted by prospective mentors awaiting admin review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "professionalBackground": { "type": "string", "maxLength": 300 },
+        "expertise": { "type": "array" },
+        "mentorshipInterests": { "type": "array" },
+        "bio": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "email", "professionalBackground", "expertise", "bio", "status", "createdAt", "updatedAt"]
+    },
+    "HelpRequest": {
+      "title": "HelpRequest",
+      "description": "Academic help requests submitted by students for tutor matching.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "topic": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "educationLevel": { "type": "string", "maxLength": 80 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "preferredMethod": { "type": "string", "maxLength": 80 },
+        "urgency": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "preferredDate": { "type": "string", "maxLength": 40 },
+        "supportingMaterialNote": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Submitted", "Under Review", "Tutor Assigned", "Awaiting Confirmation", "In Progress", "Completed", "Cancelled"] },
+        "assignedTutorId": { "type": "string", "maxLength": 128 },
+        "assignedTutorName": { "type": "string", "maxLength": 120 },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "subject", "topic", "educationLevel", "description", "preferredMethod", "urgency", "status", "createdAt", "updatedAt"]
+    },
+    "TutoringBooking": {
+      "title": "TutoringBooking",
+      "description": "One-on-one tutoring session booking between a student and an approved tutor.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "tutorId": { "type": "string", "maxLength": 128 },
+        "tutorName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "sessionDate": { "type": "string", "maxLength": 30 },
+        "sessionTime": { "type": "string", "maxLength": 30 },
+        "sessionFormat": { "type": "string", "maxLength": 60 },
+        "sessionType": { "type": "string", "enum": ["free", "paid"] },
+        "notes": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Completed", "Cancelled", "Declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "tutorId", "tutorName", "subject", "sessionDate", "sessionTime", "sessionType", "status", "createdAt", "updatedAt"]
+    },
+    "MentorshipRequest": {
+      "title": "MentorshipRequest",
+      "description": "Mentorship request submitted by a student to an approved mentor.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "mentorId": { "type": "string", "maxLength": 128 },
+        "mentorName": { "type": "string", "maxLength": 120 },
+        "goals": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "educationLevel": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Pending", "Accepted", "Completed", "Declined"] },
+        "mentorResponse": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "mentorId", "mentorName", "goals", "educationLevel", "status", "createdAt", "updatedAt"]
+    },
+    "LearningResource": {
+      "title": "LearningResource",
+      "description": "Educational notes, study guides, past questions, and video links.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "course": { "type": "string", "maxLength": 120 },
+        "educationLevel": { "type": "string", "maxLength": 80 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "topic": { "type": "string", "maxLength": 140 },
+        "resourceType": { "type": "string", "enum": ["PDF Notes", "Lecture Material", "Study Guide", "Past Questions", "Revision Material", "Educational Video", "External Link"] },
+        "summary": { "type": "string", "maxLength": 800 },
+        "contentPreview": { "type": "string", "maxLength": 5000 },
+        "externalUrl": { "type": "string", "maxLength": 500 },
+        "downloadPermitted": { "type": "boolean" },
+        "uploadedById": { "type": "string", "maxLength": 128 },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "educationLevel", "resourceType", "summary", "downloadPermitted", "uploadedById", "uploadedByName", "isPublished", "createdAt", "updatedAt"]
+    },
+    "ResourceBookmark": {
+      "title": "ResourceBookmark",
+      "description": "Student favourite and recently accessed learning resource state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "resourceTitle": { "type": "string", "maxLength": 200 },
+        "isFavorite": { "type": "boolean" },
+        "lastAccessedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "resourceId", "resourceTitle", "isFavorite", "lastAccessedAt", "createdAt"]
+    },
+    "Examination": {
+      "title": "Examination",
+      "description": "CBT examination configuration metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "topic": { "type": "string", "maxLength": 140 },
+        "educationLevel": { "type": "string", "maxLength": 80 },
+        "difficulty": { "type": "string", "enum": ["Foundation", "Intermediate", "Advanced"] },
+        "durationMinutes": { "type": "number" },
+        "passingScore": { "type": "number" },
+        "questionCount": { "type": "number" },
+        "isPublished": { "type": "boolean" },
+        "createdById": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "educationLevel", "difficulty", "durationMinutes", "passingScore", "questionCount", "isPublished", "createdById", "createdAt", "updatedAt"]
+    },
+    "ExamQuestion": {
+      "title": "ExamQuestion",
+      "description": "Multiple-choice question belonging to an examination.",
+      "type": "object",
+      "properties": {
+        "questionText": { "type": "string", "minLength": 3, "maxLength": 1500 },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "number" },
+        "explanation": { "type": "string", "maxLength": 1200 },
+        "difficulty": { "type": "string", "enum": ["Foundation", "Intermediate", "Advanced"] },
+        "orderIndex": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["questionText", "options", "correctIndex", "explanation", "difficulty", "orderIndex", "createdAt"]
+    },
+    "ExaminationAttempt": {
+      "title": "ExaminationAttempt",
+      "description": "Student CBT assessment result and attempt summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "examId": { "type": "string", "maxLength": 128 },
+        "examTitle": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "totalQuestions": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "incorrectCount": { "type": "number" },
+        "unansweredCount": { "type": "number" },
+        "scorePercent": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "timeSpentSeconds": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "examId", "examTitle", "subject", "totalQuestions", "correctCount", "incorrectCount", "unansweredCount", "scorePercent", "passed", "timeSpentSeconds", "createdAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Collaborative learning discussion or academic Q&A post.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorRole": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "enum": ["Discussion", "Q&A", "Study Group", "Announcement"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "body": { "type": "string", "minLength": 5, "maxLength": 3000 },
+        "replyCount": { "type": "number" },
+        "reportCount": { "type": "number" },
+        "isHidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorRole", "subject", "category", "title", "body", "replyCount", "reportCount", "isHidden", "createdAt", "updatedAt"]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Reply on a community discussion post.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "isHidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "body", "isHidden", "createdAt"]
+    },
+    "CommunityReport": {
+      "title": "CommunityReport",
+      "description": "Moderation report for inappropriate community content.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128 },
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "reporterId", "reason", "status", "createdAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "In-platform academic message between student and tutor/mentor (no email/phone exposed).",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "contextType": { "type": "string", "maxLength": 60 },
+        "contextId": { "type": "string", "maxLength": 128 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "recipientId", "recipientName", "body", "isRead", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-platform alert for request updates, bookings, CBT results, or announcements.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "maxLength": 60 },
+        "linkPath": { "type": "string", "maxLength": 120 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "category", "isRead", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Admin-managed CMS content including founder profile, mission, vision, FAQs, and testimonials.",
+      "type": "object",
+      "properties": {
+        "founderName": { "type": "string", "maxLength": 120 },
+        "founderTitle": { "type": "string", "maxLength": 160 },
+        "founderIdentity": { "type": "string", "maxLength": 240 },
+        "founderInstitution": { "type": "string", "maxLength": 200 },
+        "founderDiscipline": { "type": "string", "maxLength": 160 },
+        "founderBio": { "type": "string", "maxLength": 4000 },
+        "founderQuote": { "type": "string", "maxLength": 300 },
+        "founderPhotoUrl": { "type": "string", "maxLength": 500 },
+        "founderLinkedIn": { "type": "string", "maxLength": 300 },
+        "founderEmail": { "type": "string", "maxLength": 160 },
+        "heroHeadline": { "type": "string", "maxLength": 200 },
+        "heroSubtext": { "type": "string", "maxLength": 600 },
+        "missionStatement": { "type": "string", "maxLength": 1000 },
+        "visionStatement": { "type": "string", "maxLength": 1000 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "announcementBanner": { "type": "string", "maxLength": 400 },
+        "paymentGatewayConfigured": { "type": "boolean" },
+        "testimonials": { "type": "array" },
+        "faqs": { "type": "array" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["founderName", "founderTitle", "founderBio", "heroHeadline", "missionStatement", "visionStatement", "contactEmail", "paymentGatewayConfigured", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Public contact form inquiries reviewed by administrators.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["new", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "subject", "message", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with PII isolated to owner and admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator role verification documents."
+    },
+    "/tutors/{tutorId}": {
+      "schema": { "$ref": "#/entities/TutorProfile" },
+      "description": "Publicly readable approved tutor directory."
+    },
+    "/tutorAvailability/{slotId}": {
+      "schema": { "$ref": "#/entities/TutorAvailability" },
+      "description": "Tutor session availability slots."
+    },
+    "/tutorApplications/{appId}": {
+      "schema": { "$ref": "#/entities/TutorApplication" },
+      "description": "Tutor application queue managed by administrators."
+    },
+    "/mentors/{mentorId}": {
+      "schema": { "$ref": "#/entities/MentorProfile" },
+      "description": "Publicly readable approved mentor directory."
+    },
+    "/mentorApplications/{appId}": {
+      "schema": { "$ref": "#/entities/MentorApplication" },
+      "description": "Mentor application queue managed by administrators."
+    },
+    "/helpRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/HelpRequest" },
+      "description": "Student academic help requests and tutor assignments."
+    },
+    "/tutoringBookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/TutoringBooking" },
+      "description": "One-on-one tutoring bookings."
+    },
+    "/mentorshipRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/MentorshipRequest" },
+      "description": "Student mentorship requests."
+    },
+    "/learningResources/{resourceId}": {
+      "schema": { "$ref": "#/entities/LearningResource" },
+      "description": "Central educational resource library."
+    },
+    "/resourceBookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/ResourceBookmark" },
+      "description": "Saved favourite and recently accessed resources per user."
+    },
+    "/examinations/{examId}": {
+      "schema": { "$ref": "#/entities/Examination" },
+      "description": "CBT Practice examinations."
+    },
+    "/examinations/{examId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/ExamQuestion" },
+      "description": "Questions inside a CBT examination."
+    },
+    "/examinationAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExaminationAttempt" },
+      "description": "Student CBT examination attempts and results."
+    },
+    "/communityPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Collaborative learning discussions and announcements."
+    },
+    "/communityPosts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Replies under a community post."
+    },
+    "/communityReports/{reportId}": {
+      "schema": { "$ref": "#/entities/CommunityReport" },
+      "description": "Moderation reports submitted by community members."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Private academic messages between students and tutors/mentors."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User notifications."
+    },
+    "/platformSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Editable platform CMS settings including Founder profile."
+    },
+    "/contactMessages/{msgId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Public contact form inquiries."
+    }
+  }
+}

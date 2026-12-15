@@ -1,0 +1,6 @@
+{
+  "name": "Foyinshola Future Builders (FFB)",
+  "description": "An educational technology and academic support platform connecting students with qualified tutors, learning resources, CBT practice assessments, and mentorship.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
